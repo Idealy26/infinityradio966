@@ -1,21 +1,29 @@
 {
-  "name": "radio-app",
+  "name": "infinity-radio",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
   "type": "module",
+  "engines": {
+    "node": ">=20.11"
+  },
   "scripts": {
-  "dev": "tsx watch src/server/index.ts",
-  "dev:client": "vite",
-  "build": "tsc -b && vite build",
-  "start": "NODE_ENV=production tsx src/server/index.ts",
-  "lint": "eslint .",
-  "preview": "vite preview"
-},
+    "dev": "tsx watch --clear-screen=false --ignore \"src/**/*.tsx\" src/server/index.ts",
+    "build": "tsc -b && vite build",
+    "start": "node build/server/index.js",
+    "typecheck": "tsc -b --noEmit",
+    "lint": "eslint .",
+    "db:migrate": "tsx src/server/cli.ts migrate",
+    "db:seed": "tsx src/server/cli.ts seed",
+    "admin:create": "tsx src/server/cli.ts create-admin",
+    "admin:password": "tsx src/server/cli.ts reset-password"
+  },
   "dependencies": {
     "bcryptjs": "^3.0.3",
+    "compression": "^1.8.1",
     "cookie-parser": "^1.4.7",
     "dotenv": "^17.4.2",
     "express": "^5.2.1",
+    "helmet": "^8.1.0",
     "jsonwebtoken": "^9.0.3",
     "pg": "^8.23.0",
     "react": "^19.2.4",
@@ -24,7 +32,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.39.4",
-    "@types/bcryptjs": "^2.4.6",
+    "@types/compression": "^1.8.1",
     "@types/cookie-parser": "^1.4.10",
     "@types/express": "^5.0.6",
     "@types/jsonwebtoken": "^9.0.10",

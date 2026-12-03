@@ -1,27 +1,30 @@
-import { useState, useEffect } from 'react';
-import { NavLink, useLocation } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, NavLink, useLocation } from 'react-router-dom';
 import logo from '../assets/Infinity.jpeg';
+import { useSite } from '../context/site';
 
 const links = [
   { to: '/', label: 'Accueil' },
-  { to: '/live', label: 'En Direct' },
+  { to: '/live', label: 'En direct' },
   { to: '/actualites', label: 'Actualités' },
   { to: '/emissions', label: 'Émissions' },
   { to: '/a-propos', label: 'À propos' },
 ];
 
 export default function Navbar() {
+  const { settings } = useSite();
   const [scrolled, setScrolled] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(false);
+  const [openPath, setOpenPath] = useState<string | null>(null);
   const location = useLocation();
+  // Le menu mobile se referme tout seul quand on change de page
+  const menuOpen = openPath === location.pathname;
 
   useEffect(() => {
     const handler = () => setScrolled(window.scrollY > 20);
+    handler();
     window.addEventListener('scroll', handler, { passive: true });
     return () => window.removeEventListener('scroll', handler);
   }, []);
-
-  useEffect(() => { setMenuOpen(false); }, [location]);
 
   return (
     <header
@@ -32,54 +35,30 @@ export default function Navbar() {
         right: 0,
         height: 'var(--navbar-h)',
         zIndex: 100,
-        transition: 'background 0.3s, border-color 0.3s, backdrop-filter 0.3s',
-        background: scrolled
-          ? 'rgba(10,10,15,0.85)'
-          : 'transparent',
-        backdropFilter: scrolled ? 'blur(20px)' : 'none',
-        borderBottom: scrolled ? '1px solid var(--border)' : '1px solid transparent',
+        transition: 'background 0.3s, border-color 0.3s',
+        background: scrolled || menuOpen ? 'rgba(10,10,15,0.9)' : 'transparent',
+        backdropFilter: scrolled || menuOpen ? 'blur(20px)' : 'none',
+        borderBottom: `1px solid ${scrolled ? 'var(--border)' : 'transparent'}`,
       }}
     >
       <div
         className="container"
-        style={{
-          height: '100%',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: 24,
-        }}
+        style={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 24 }}
       >
-        {/* Logo */}
-        <NavLink
-          to="/"
-          style={{ display: 'flex', alignItems: 'center', gap: 12, flexShrink: 0 }}
-        >
-          <div
+        <Link to="/" style={{ display: 'flex', alignItems: 'center', gap: 12, flexShrink: 0 }}>
+          <img
+            src={logo}
+            alt=""
+            width={44}
+            height={44}
             style={{
               width: 44,
               height: 44,
               borderRadius: 12,
-              overflow: 'hidden',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              background: 'linear-gradient(135deg, var(--accent), var(--accent-2))',
+              objectFit: 'cover',
               boxShadow: '0 0 0 2px rgba(255,77,109,0.3), 0 4px 12px rgba(0,0,0,0.2)',
-              transition: 'all 0.3s',
-              animation: 'pulse 2s infinite',
             }}
-          >
-            <img 
-              src={logo} 
-              alt="Infinity Radio Logo" 
-              style={{
-                width: '100%',
-                height: '100%',
-                objectFit: 'cover',
-              }}
-            />
-          </div>
+          />
           <span
             style={{
               fontFamily: 'var(--font-display)',
@@ -92,12 +71,11 @@ export default function Navbar() {
               backgroundClip: 'text',
             }}
           >
-            Infinity Radio
+            {settings.radioName}
           </span>
-        </NavLink>
+        </Link>
 
-        {/* Desktop Nav */}
-        <nav style={{ display: 'flex', gap: 4, alignItems: 'center' }} className="desktop-nav">
+        <nav className="desktop-only" aria-label="Navigation principale" style={{ display: 'flex', gap: 4 }}>
           {links.map((link) => (
             <NavLink
               key={link.to}
@@ -110,7 +88,7 @@ export default function Navbar() {
                 fontWeight: isActive ? 600 : 400,
                 color: isActive ? '#fff' : 'var(--text-secondary)',
                 background: isActive ? 'var(--accent-soft)' : 'transparent',
-                border: isActive ? '1px solid rgba(255,77,109,0.3)' : '1px solid transparent',
+                border: `1px solid ${isActive ? 'rgba(255,77,109,0.3)' : 'transparent'}`,
                 transition: 'all 0.2s',
               })}
             >
@@ -119,10 +97,10 @@ export default function Navbar() {
           ))}
         </nav>
 
-        {/* CTA + burger */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexShrink: 0 }}>
-          <a
-            href="/live"
+          <Link
+            to="/live"
+            className="desktop-only"
             style={{
               display: 'flex',
               alignItems: 'center',
@@ -133,40 +111,50 @@ export default function Navbar() {
               color: '#fff',
               fontSize: 13,
               fontWeight: 600,
-              letterSpacing: '0.01em',
             }}
-            className="desktop-nav"
           >
-            <span className="live-dot" />
+            <span className="live-dot white" />
             LIVE
-          </a>
+          </Link>
           <button
-            onClick={() => setMenuOpen(!menuOpen)}
+            onClick={() => setOpenPath(menuOpen ? null : location.pathname)}
             className="burger-btn"
-            aria-label="Menu"
+            aria-label={menuOpen ? 'Fermer le menu' : 'Ouvrir le menu'}
+            aria-expanded={menuOpen}
             style={{
               width: 40,
               height: 40,
               borderRadius: 10,
               border: '1px solid var(--border)',
               background: 'var(--bg-card)',
-              display: 'none',
               flexDirection: 'column',
               alignItems: 'center',
               justifyContent: 'center',
               gap: 5,
             }}
           >
-            <span style={{ width: 18, height: 1.5, background: '#fff', borderRadius: 1, transition: '0.2s', transform: menuOpen ? 'rotate(45deg) translateY(6.5px)' : 'none', display: 'block' }} />
-            <span style={{ width: 18, height: 1.5, background: '#fff', borderRadius: 1, transition: '0.2s', opacity: menuOpen ? 0 : 1, display: 'block' }} />
-            <span style={{ width: 18, height: 1.5, background: '#fff', borderRadius: 1, transition: '0.2s', transform: menuOpen ? 'rotate(-45deg) translateY(-6.5px)' : 'none', display: 'block' }} />
+            {[0, 1, 2].map((i) => (
+              <span
+                key={i}
+                style={{
+                  width: 18,
+                  height: 1.5,
+                  background: '#fff',
+                  borderRadius: 1,
+                  transition: '0.2s',
+                  display: 'block',
+                  opacity: menuOpen && i === 1 ? 0 : 1,
+                  transform: menuOpen && i !== 1 ? `rotate(${i === 0 ? 45 : -45}deg) translateY(${i === 0 ? 6.5 : -6.5}px)` : 'none',
+                }}
+              />
+            ))}
           </button>
         </div>
       </div>
 
-      {/* Mobile menu */}
       {menuOpen && (
-        <div
+        <nav
+          aria-label="Navigation mobile"
           style={{
             position: 'absolute',
             top: '100%',
@@ -186,6 +174,7 @@ export default function Navbar() {
               key={link.to}
               to={link.to}
               end={link.to === '/'}
+              onClick={() => setOpenPath(null)}
               style={({ isActive }) => ({
                 padding: '12px 16px',
                 borderRadius: 'var(--radius-md)',
@@ -198,44 +187,8 @@ export default function Navbar() {
               {link.label}
             </NavLink>
           ))}
-        </div>
+        </nav>
       )}
-
-      <style>{`
-        @media (max-width: 768px) {
-          .desktop-nav { display: none !important; }
-          .burger-btn { display: flex !important; }
-        }
-        
-        .live-dot {
-          display: inline-block;
-          width: 8px;
-          height: 8px;
-          background-color: #fff;
-          border-radius: 50%;
-          animation: livePulse 1.5s infinite;
-        }
-        
-        @keyframes pulse {
-          0%, 100% {
-            box-shadow: 0 0 0 0 rgba(255,77,109,0.4);
-          }
-          50% {
-            box-shadow: 0 0 0 4px rgba(255,77,109,0.2);
-          }
-        }
-        
-        @keyframes livePulse {
-          0%, 100% {
-            opacity: 1;
-            transform: scale(1);
-          }
-          50% {
-            opacity: 0.6;
-            transform: scale(1.2);
-          }
-        }
-      `}</style>
     </header>
   );
 }

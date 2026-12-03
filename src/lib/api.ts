@@ -1,7 +1,11 @@
 import type {
   AdminUser,
+  AdminUserInput,
+  ContactMessage,
+  ListenerPoint,
   NewsInput,
   NewsItem,
+  PublicSiteData,
   ScheduleSlot,
   ScheduleSlotInput,
   Settings,
@@ -10,30 +14,44 @@ import type {
   Station,
   StationInput,
   StatsOverview,
+  Subscriber,
   TeamMember,
   TeamMemberInput,
 } from '../types';
 
-const BASE = '/api';
-
 export class ApiError extends Error {
-  constructor(public status: number, message: string) {
+  readonly status: number;
+  constructor(status: number, message: string) {
     super(message);
+    this.status = status;
   }
 }
 
+/** Émis quand l'API répond 401 sur une route admin : la console revient au login. */
+export const SESSION_EXPIRED_EVENT = 'radio:session-expired';
+
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const res = await fetch(BASE + path, {
-    credentials: 'include',
-    headers: init.body ? { 'Content-Type': 'application/json' } : undefined,
-    ...init,
-  });
+  let res: Response;
+  try {
+    res = await fetch('/api' + path, {
+      credentials: 'same-origin',
+      ...init,
+      headers: {
+        ...(typeof init.body === 'string' ? { 'Content-Type': 'application/json' } : {}),
+        ...init.headers,
+      },
+    });
+  } catch {
+    throw new ApiError(0, 'Serveur injoignable, vérifiez votre connexion');
+  }
 
   if (res.status === 204) return undefined as T;
-
   const data = await res.json().catch(() => null);
   if (!res.ok) {
-    throw new ApiError(res.status, (data as any)?.error ?? `Erreur ${res.status}`);
+    if (res.status === 401 && path.startsWith('/admin')) {
+      window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+    }
+    throw new ApiError(res.status, (data as { error?: string } | null)?.error ?? `Erreur ${res.status}`);
   }
   return data as T;
 }
@@ -41,59 +59,67 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 const get = <T>(p: string) => request<T>(p);
 const post = <T>(p: string, body: unknown) => request<T>(p, { method: 'POST', body: JSON.stringify(body) });
 const put = <T>(p: string, body: unknown) => request<T>(p, { method: 'PUT', body: JSON.stringify(body) });
+const patch = <T>(p: string, body: unknown) => request<T>(p, { method: 'PATCH', body: JSON.stringify(body) });
 const del = (p: string) => request<void>(p, { method: 'DELETE' });
 
+function resource<T, I>(path: string) {
+  return {
+    list: () => get<T[]>(`/admin/${path}`),
+    create: (d: Partial<I>) => post<T>(`/admin/${path}`, d),
+    update: (id: string, d: Partial<I>) => put<T>(`/admin/${path}/${id}`, d),
+    remove: (id: string) => del(`/admin/${path}/${id}`),
+  };
+}
+
+/** Site public */
+export const publicApi = {
+  site: () => get<PublicSiteData>('/site'),
+  article: (id: string) => get<NewsItem>(`/news/${id}`),
+  contact: (d: { name: string; email: string; message: string; website?: string }) => post<void>('/contact', d),
+  subscribe: (email: string, website?: string) => post<void>('/newsletter', { email, website }),
+};
+
+/** Console d'administration */
 export const api = {
   auth: {
     login: (username: string, password: string) => post<AdminUser>('/auth/login', { username, password }),
-    logout: () => post<{ ok: true }>('/auth/logout', {}),
+    logout: () => post<void>('/auth/logout', {}),
     me: () => get<AdminUser>('/auth/me'),
+    updateProfile: (displayName: string) => put<AdminUser>('/auth/profile', { displayName }),
+    changePassword: (currentPassword: string, newPassword: string) =>
+      put<void>('/auth/password', { currentPassword, newPassword }),
   },
-
-  stations: {
-    list: () => get<Station[]>('/stations'),
-    get: (id: string) => get<Station>(`/stations/${id}`),
-    create: (d: Partial<StationInput>) => post<Station>('/stations', d),
-    update: (id: string, d: Partial<StationInput>) => put<Station>(`/stations/${id}`, d),
-    remove: (id: string) => del(`/stations/${id}`),
-  },
-
-  shows: {
-    list: (onlyActive = false) => get<Show[]>(`/shows${onlyActive ? '?active=true' : ''}`),
-    create: (d: Partial<ShowInput>) => post<Show>('/shows', d),
-    update: (id: string, d: Partial<ShowInput>) => put<Show>(`/shows/${id}`, d),
-    remove: (id: string) => del(`/shows/${id}`),
-  },
-
-  news: {
-    list: (onlyPublished = false) => get<NewsItem[]>(`/news${onlyPublished ? '?published=true' : ''}`),
-    get: (id: string) => get<NewsItem>(`/news/${id}`),
-    create: (d: Partial<NewsInput>) => post<NewsItem>('/news', d),
-    update: (id: string, d: Partial<NewsInput>) => put<NewsItem>(`/news/${id}`, d),
-    remove: (id: string) => del(`/news/${id}`),
-  },
-
-  schedule: {
-    list: () => get<ScheduleSlot[]>('/schedule'),
-    create: (d: Partial<ScheduleSlotInput>) => post<ScheduleSlot>('/schedule', d),
-    update: (id: string, d: Partial<ScheduleSlotInput>) => put<ScheduleSlot>(`/schedule/${id}`, d),
-    remove: (id: string) => del(`/schedule/${id}`),
-  },
-
-  team: {
-    list: () => get<TeamMember[]>('/team'),
-    create: (d: Partial<TeamMemberInput>) => post<TeamMember>('/team', d),
-    update: (id: string, d: Partial<TeamMemberInput>) => put<TeamMember>(`/team/${id}`, d),
-    remove: (id: string) => del(`/team/${id}`),
-  },
-
+  stations: resource<Station, StationInput>('stations'),
+  shows: resource<Show, ShowInput>('shows'),
+  news: resource<NewsItem, NewsInput>('news'),
+  schedule: resource<ScheduleSlot, ScheduleSlotInput>('schedule'),
+  team: resource<TeamMember, TeamMemberInput>('team'),
+  users: resource<AdminUser, AdminUserInput>('users'),
   settings: {
-    get: () => get<Partial<Settings>>('/settings'),
-    update: (d: Partial<Settings>) => put<Partial<Settings>>('/settings', d),
+    get: () => get<Settings>('/admin/settings'),
+    update: (d: Partial<Settings>) => put<Settings>('/admin/settings', d),
   },
-
+  messages: {
+    list: () => get<ContactMessage[]>('/admin/messages'),
+    setRead: (id: string, isRead: boolean) => patch<ContactMessage>(`/admin/messages/${id}`, { isRead }),
+    remove: (id: string) => del(`/admin/messages/${id}`),
+  },
+  subscribers: {
+    list: () => get<Subscriber[]>('/admin/subscribers'),
+    remove: (id: string) => del(`/admin/subscribers/${id}`),
+    csvUrl: '/api/admin/subscribers.csv',
+  },
   stats: {
-    overview: () => get<StatsOverview>('/stats/overview'),
-    listeners: (hours = 12) => get<{ hour: string; listeners: number }[]>(`/stats/listeners?hours=${hours}`),
+    overview: () => get<StatsOverview>('/admin/stats/overview'),
+    listeners: (hours = 24) => get<ListenerPoint[]>(`/admin/stats/listeners?hours=${hours}`),
   },
+  upload: (file: File) =>
+    request<{ url: string }>('/admin/uploads', {
+      method: 'POST',
+      body: file,
+      headers: { 'Content-Type': file.type },
+    }),
 };
+
+export const errorMessage = (err: unknown, fallback = 'Une erreur est survenue') =>
+  err instanceof ApiError ? err.message : fallback;
