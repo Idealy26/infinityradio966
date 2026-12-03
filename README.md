@@ -1,113 +1,170 @@
-# 📻 RadioWave — Site Radio Moderne
+# 📻 Infinity Radio 96.6 FM
 
-Application radio web complète construite avec **React + TypeScript + Vite**.
+Site web et console d'administration d'Infinity Radio (Tolagnaro).
 
-## 🚀 Installation & Lancement
+- **Site public** : direct audio, grille des programmes, émissions, actualités, équipe, contact, newsletter.
+- **Administration** (`/admin`) : antenne, émissions, grille, articles (brouillons et publication programmée), équipe, messages, abonnés, paramètres, comptes utilisateurs, statistiques d'audience.
+
+**Stack** : React 19 + React Router 7 (Vite) · Express 5 · PostgreSQL 16 · TypeScript.
+Un seul serveur sert l'API, le site et les images envoyées, sur un seul port.
+
+---
+
+## 1. Prérequis
+
+- Node.js 20 ou plus récent (22 conseillé)
+- PostgreSQL 14 ou plus récent (16 conseillé), ou Docker
+
+## 2. Installation en local
 
 ```bash
-# 1. Aller dans le dossier
-cd radio-app
-
-# 2. Installer les dépendances
 npm install
-
-# 3. Lancer en développement
-npm run dev
-
-# 4. Ouvrir dans le navigateur
-# http://localhost:5173
+cp .env.example .env        # puis remplir les valeurs (voir section 4)
 ```
 
-## 🏗️ Build Production
+Créez la base de données si elle n'existe pas encore :
 
 ```bash
+# soit avec Docker (base uniquement) :
+docker compose up -d db
+# soit avec un PostgreSQL déjà installé :
+createdb radio
+```
+
+Lancez le serveur :
+
+```bash
+npm run dev                 # http://localhost:3001
+npm run db:seed             # facultatif : contenu de démonstration (base vide uniquement)
+```
+
+Au démarrage, le serveur :
+
+1. applique automatiquement les migrations de la base ;
+2. crée le compte administrateur défini par `ADMIN_USERNAME` / `ADMIN_PASSWORD`, si aucun compte n'existe.
+
+En mode développement, Vite tourne dans Express : le site, l'API et le rechargement à chaud partagent le port 3001.
+
+## 3. Scripts
+
+| Commande | Rôle |
+|---|---|
+| `npm run dev` | Serveur de développement avec rechargement |
+| `npm run build` | Compile le site (`dist/`) et le serveur (`build/`) |
+| `npm start` | Lance la version de production (après `build`) |
+| `npm run typecheck` / `npm run lint` | Vérifications TypeScript et ESLint |
+| `npm run db:migrate` | Applique les migrations sans démarrer le serveur |
+| `npm run db:seed` | Insère le contenu de démonstration (`-- --force` pour forcer) |
+| `npm run admin:create -- <identifiant>` | Crée un compte administrateur (mot de passe demandé) |
+| `npm run admin:password -- <identifiant>` | Réinitialise le mot de passe d'un compte |
+
+Si vous avez oublié le mot de passe administrateur, utilisez `npm run admin:password -- admin`.
+
+## 4. Variables d'environnement
+
+Toutes les variables sont documentées dans [.env.example](.env.example).
+
+| Variable | Description |
+|---|---|
+| `NODE_ENV` | `development` ou `production` |
+| `PORT` | Port HTTP (3001 par défaut) |
+| `DATABASE_URL` | Connexion PostgreSQL |
+| `DATABASE_SSL` | `true` si l'hébergeur impose SSL (Neon, Render, Supabase…) |
+| `JWT_SECRET` | **Obligatoire en production**, au moins 32 caractères aléatoires. Pour en générer un : `node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"` |
+| `ADMIN_USERNAME` / `ADMIN_PASSWORD` | Premier compte administrateur ; mot de passe de 10 caractères minimum |
+| `TRUST_PROXY` | Nombre de reverse proxys devant l'app (`1` derrière Nginx, `0` sinon) |
+| `COOKIE_SECURE` | `true` en HTTPS ; `false` seulement en local sans HTTPS |
+| `UPLOAD_DIR` | Dossier des images envoyées depuis l'admin |
+| `POSTGRES_PASSWORD` | Mot de passe de la base, utilisé uniquement par `docker-compose.yml` |
+
+> ⚠️ Ne versionnez jamais `.env` : il est déjà listé dans `.gitignore`.
+
+## 5. Mise en production
+
+### Option A : Docker Compose (recommandé)
+
+```bash
+cp .env.example .env    # renseigner POSTGRES_PASSWORD, JWT_SECRET, ADMIN_PASSWORD
+docker compose up -d --build
+```
+
+- L'application écoute sur `127.0.0.1:3001` ; placez un reverse proxy HTTPS devant (voir plus bas).
+- Les données sont conservées dans les volumes `radio-pgdata` (base) et `radio-uploads` (images).
+- Pour lancer les commandes d'administration dans le conteneur :
+  `docker compose exec app node build/server/cli.js reset-password admin`
+
+### Option B : serveur Node classique (VPS)
+
+```bash
+npm ci
 npm run build
-npm run preview
+NODE_ENV=production npm start       # ou via pm2 / systemd
 ```
 
-## 📁 Structure du projet
+### Reverse proxy HTTPS (Nginx)
 
-```
-src/
-├── components/
-│   ├── AudioPlayer.tsx     ← Lecteur sticky en bas (play/pause/volume/visualizer)
-│   ├── BackgroundBlobs.tsx ← Blobs décoratifs animés
-│   ├── Navbar.tsx          ← Navigation responsive
-│   ├── NewsCard.tsx        ← Carte actualité
-│   ├── ShowCard.tsx        ← Carte émission
-│   └── StationCard.tsx     ← Carte station cliquable
-├── pages/
-│   ├── HomePage.tsx        ← Accueil avec hero, stations, émissions, news
-│   ├── LivePage.tsx        ← Toutes les stations avec filtres par genre
-│   ├── NewsPage.tsx        ← Actualités avec recherche et catégories
-│   ├── ShowsPage.tsx       ← Émissions + grille horaire du jour
-│   └── AboutPage.tsx       ← À propos, équipe, contact
-├── hooks/
-│   └── usePlayer.ts        ← Hook audio (play/pause/volume/mute)
-├── data/
-│   └── index.ts            ← Stations, news, émissions (mock data)
-├── types/
-│   └── index.ts            ← Types TypeScript
-├── App.tsx                 ← Router + PlayerContext
-├── main.tsx                ← Entrée React
-└── index.css               ← Design system (variables CSS, animations)
-```
+```nginx
+server {
+    server_name radio.example.mg;
+    client_max_body_size 6m;            # envois d'images (5 Mo maximum)
 
-## 🎨 Design
-
-- **Thème** : Dark moderne, gradient dynamique
-- **Fonts** : Syne (display) + DM Sans (body)
-- **Couleurs** : Noir profond + Accent rouge/rose + Violet
-- **Animations** : Blobs, barres audio, fade-up, ticker news
-
-## 🔊 Lecteur Audio
-
-- Lecture de flux radio en streaming (via `<Audio>` HTML5)
-- Play / Pause par station
-- Contrôle du volume + mute
-- Visualiseur de barres animées
-- Barre de progrès en bas persistante
-
-## 📱 Responsive
-
-- Menu burger sur mobile
-- Grilles adaptatives avec `auto-fill`
-- Player simplifié sur petits écrans
-
-## 🔧 Personnalisation rapide
-
-### Ajouter une station
-Dans `src/data/index.ts`, ajouter un objet dans le tableau `stations` :
-```ts
-{
-  id: '7',
-  name: 'Ma Nouvelle Station',
-  genre: 'Hip-Hop',
-  description: 'Description…',
-  streamUrl: 'https://votre-flux-radio.com/stream',
-  coverImage: 'https://image.jpg',
-  color: '#FF6B6B',
-  listeners: 5000,
-  isLive: true,
-  currentShow: 'Mon Émission',
-  frequency: '99.9 FM',
+    location / {
+        proxy_pass http://127.0.0.1:3001;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
 }
 ```
 
-### Changer les couleurs
-Dans `src/index.css`, modifier les variables CSS :
-```css
---accent: #FF4D6D;       /* Couleur principale */
---accent-2: #7B61FF;     /* Couleur secondaire */
---bg-primary: #0A0A0F;   /* Fond global */
+Ajoutez ensuite le certificat avec `certbot --nginx`, puis gardez `TRUST_PROXY=1` et `COOKIE_SECURE=true`.
+
+### Sauvegardes
+
+- **Base** : `docker compose exec db pg_dump -U radio radio > sauvegarde.sql`
+- **Images** : le dossier `uploads/` (ou le volume `radio-uploads`)
+
+## 6. Utiliser l'administration
+
+Ouvrez `/admin` et connectez-vous avec le compte créé au premier démarrage, puis changez son mot de passe dans **Mon compte**.
+
+| Rubrique | Contenu |
+|---|---|
+| Tableau de bord | Antenne, statistiques, audience (24 h / 7 j / 30 j), messages récents |
+| Antenne | Stations et URL du flux audio, statut « en direct », émission en cours |
+| Émissions / Grille | Catalogue des émissions et créneaux hebdomadaires (les chevauchements sont refusés) |
+| Actualités | Articles en brouillon ou publiés ; une date future programme la publication |
+| Équipe | Membres affichés sur « À propos », dans l'ordre choisi |
+| Messages / Newsletter | Formulaire de contact ; abonnés exportables en CSV |
+| Paramètres *(admin)* | Identité, contacts, réseaux sociaux, activation des formulaires et des statistiques |
+| Comptes *(admin)* | Rôles **admin** (accès complet) et **éditeur** (contenu uniquement) |
+
+## 7. Sécurité
+
+- Sessions dans un cookie httpOnly, révoquées dès qu'un mot de passe, un rôle ou un statut change.
+- Tentatives de connexion limitées (10 par 15 minutes) ; formulaires publics limités et protégés contre les robots.
+- Protection CSRF par vérification de l'origine des requêtes ; en-têtes de sécurité via helmet.
+- Images envoyées vérifiées par leur contenu réel (JPEG, PNG, WebP ou GIF, 5 Mo maximum).
+- Toutes les entrées validées côté serveur ; requêtes SQL paramétrées.
+
+## 8. Structure
+
 ```
-
-## 🌐 Flux radio réels recommandés
-
-Pour des flux stables et gratuits :
-- **Radio Paradise** : `https://stream.radioparadise.com/mp3-128`
-- **SomaFM** : `https://ice1.somafm.com/groovesalad-128-mp3`
-- **DI.FM** : Disponible avec abonnement
-
-> **Note** : Certains flux peuvent bloquer les requêtes CORS depuis le navigateur. 
-> Pour la production, utilisez un proxy ou des flux qui autorisent les origines cross-domain.
+src/
+├── server/            API Express
+│   ├── index.ts       démarrage, middlewares, arrêt propre
+│   ├── config.ts      variables d'environnement
+│   ├── db.ts          pool PostgreSQL et migrations
+│   ├── migrations.ts  schéma versionné
+│   ├── storage.ts     accès aux données
+│   ├── schemas.ts     règles de validation
+│   ├── auth.ts        sessions, rôles, limites de requêtes
+│   ├── uploads.ts     envoi d'images
+│   ├── routes/        public.ts (site) et admin.ts (console)
+│   └── cli.ts         commandes db:* et admin:*
+├── admin/             console d'administration (chargée à la demande)
+├── pages/             pages du site public
+├── components/        composants partagés
+├── hooks/  context/  lib/
+└── types.ts           types communs au client et au serveur
+```

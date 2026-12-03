@@ -3,9 +3,15 @@
 // Les `id` sont des UUID (string) générés par PostgreSQL.
 // ─────────────────────────────────────────────────────────────────────────────
 
-export type ShowCategory = 'emission' | 'musique' | 'actualite';
-export type NewsCategory = 'Monde' | 'Économie' | 'Culture' | 'Tech' | 'Sport' | 'Santé';
-export type NewsStatus = 'published' | 'draft';
+export const SHOW_CATEGORIES = ['emission', 'musique', 'actualite'] as const;
+export const NEWS_CATEGORIES = ['Monde', 'Économie', 'Culture', 'Tech', 'Sport', 'Santé'] as const;
+export const NEWS_STATUSES = ['published', 'draft'] as const;
+export const USER_ROLES = ['admin', 'editor'] as const;
+
+export type ShowCategory = (typeof SHOW_CATEGORIES)[number];
+export type NewsCategory = (typeof NEWS_CATEGORIES)[number];
+export type NewsStatus = (typeof NEWS_STATUSES)[number];
+export type UserRole = (typeof USER_ROLES)[number];
 
 export interface Station {
   id: string;
@@ -19,7 +25,6 @@ export interface Station {
   listeners: number;
   isLive: boolean;
   currentShow: string | null;
-  uptime: string;
   sortOrder: number;
 }
 
@@ -47,7 +52,7 @@ export interface NewsItem {
   readTime: number;
   status: NewsStatus;
   views: number;
-  /** ISO 8601 complet */
+  /** ISO 8601 */
   publishedAt: string;
 }
 
@@ -75,46 +80,86 @@ export interface TeamMember {
 export interface Settings {
   radioName: string;
   tagline: string;
-  frequency: string;
+  aboutText: string;
   email: string;
   phone: string;
   address: string;
   foundedYear: string;
-  streamUrl: string;
-  maxListeners: number;
-  bitrateMP3: number;
-  bitrateAAC: number;
-  enableLive: boolean;
-  enableAutoDJ: boolean;
-  enableStats: boolean;
+  facebookUrl: string;
+  instagramUrl: string;
+  youtubeUrl: string;
   enableNewsletter: boolean;
+  enableContactForm: boolean;
+  enableStats: boolean;
 }
+
+export const DEFAULT_SETTINGS: Settings = {
+  radioName: 'Infinity Radio',
+  tagline: 'Émissions, Actualités & Musique',
+  aboutText:
+    "Infinity Radio est née d'une conviction simple : la radio a encore de l'avenir. À travers nos émissions, notre musique et nos actualités, nous tissons chaque jour un lien unique avec nos auditeurs.",
+  email: '',
+  phone: '',
+  address: '',
+  foundedYear: '',
+  facebookUrl: '',
+  instagramUrl: '',
+  youtubeUrl: '',
+  enableNewsletter: true,
+  enableContactForm: true,
+  enableStats: true,
+};
 
 export interface AdminUser {
   id: string;
   username: string;
   displayName: string;
-  role: 'admin' | 'editor';
+  role: UserRole;
+  isActive: boolean;
+  lastLoginAt: string | null;
+  createdAt: string;
+}
+
+export interface ContactMessage {
+  id: string;
+  name: string;
+  email: string;
+  message: string;
+  isRead: boolean;
+  createdAt: string;
+}
+
+export interface Subscriber {
+  id: string;
+  email: string;
+  createdAt: string;
 }
 
 export interface StatsOverview {
   totalListeners: number;
   liveStations: number;
-  totalStations: number;
   activeShows: number;
   totalShows: number;
   publishedNews: number;
   draftNews: number;
+  totalViews: number;
+  unreadMessages: number;
+  subscribers: number;
 }
 
-// ── État du lecteur audio (front uniquement) ────────────────────────────────
-export interface PlayerState {
-  currentStation: Station | null;
-  isPlaying: boolean;
-  isLoading: boolean;
-  /** 0 → 100 */
-  volume: number;
-  isMuted: boolean;
+export interface ListenerPoint {
+  hour: string;
+  listeners: number;
+}
+
+/** Tout ce dont le site public a besoin, en une requête. */
+export interface PublicSiteData {
+  settings: Settings;
+  stations: Station[];
+  shows: Show[];
+  news: NewsItem[];
+  schedule: ScheduleSlot[];
+  team: TeamMember[];
 }
 
 // ── Payloads d'écriture (admin) ─────────────────────────────────────────────
@@ -123,3 +168,10 @@ export type ShowInput = Omit<Show, 'id'>;
 export type NewsInput = Omit<NewsItem, 'id' | 'views'>;
 export type ScheduleSlotInput = Omit<ScheduleSlot, 'id'>;
 export type TeamMemberInput = Omit<TeamMember, 'id'>;
+export interface AdminUserInput {
+  username: string;
+  displayName: string;
+  role: UserRole;
+  password: string;
+  isActive: boolean;
+}

@@ -1,21 +1,13 @@
-// import { defineConfig } from 'vite'
-// import react from '@vitejs/plugin-react'
+import { defineConfig } from 'vite';
+import react from '@vitejs/plugin-react';
 
-// // https://vite.dev/config/
-// export default defineConfig({
-//   plugins: [react()],
-// })
-
-
-// vite.config.ts
-import { defineConfig } from 'vite'
-import react from '@vitejs/plugin-react'
-
+// En développement, Vite tourne en middleware dans le serveur Express
+// (src/server/vite.ts) : l'API et le site partagent le même port.
 export default defineConfig({
   plugins: [react()],
-  server: {
-    port: 3000,        // ← change ce nombre par le port que tu veux
-    open: true,        // ← ouvre le navigateur automatiquement (optionnel)
-    host: true,        // ← accessible sur le réseau local (optionnel)
+  build: {
+    outDir: 'dist',
+    sourcemap: false,
+    chunkSizeWarningLimit: 700,
   },
-})
+});

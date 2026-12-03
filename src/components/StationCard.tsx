@@ -1,70 +1,38 @@
-import { usePlayerContext } from '../App';
+import { usePlayerContext } from '../context/player';
+import { formatNumber } from '../lib/format';
 import type { Station } from '../types';
+import { PauseIcon, PlayIcon } from './icons';
 
-interface Props {
-  station: Station;
-  size?: 'default' | 'large';
-}
-
-export default function StationCard({ station, size = 'default' }: Props) {
-  const { currentStation, isPlaying, play } = usePlayerContext();
+/** Carte cliquable d'une station (utilisée quand la radio diffuse plusieurs flux). */
+export default function StationCard({ station }: { station: Station }) {
+  const { currentStation, isPlaying, isLoading, toggle } = usePlayerContext();
   const isActive = currentStation?.id === station.id;
-  const isCurrentlyPlaying = isActive && isPlaying;
+  const playing = isActive && (isPlaying || isLoading);
 
   return (
-    <div
-      onClick={() => play(station)}
+    <button
+      onClick={() => toggle(station)}
+      aria-label={`${playing ? 'Mettre en pause' : 'Écouter'} ${station.name}`}
+      className="card lift"
       style={{
-        background: isActive ? 'var(--bg-card-hover)' : 'var(--bg-card)',
-        borderRadius: 'var(--radius-lg)',
-        border: `1px solid ${isActive ? station.color + '40' : 'var(--border)'}`,
+        textAlign: 'left',
+        width: '100%',
         overflow: 'hidden',
-        cursor: 'pointer',
-        transition: 'transform 0.2s, box-shadow 0.2s, border-color 0.2s',
-        boxShadow: isActive ? `0 0 32px ${station.color}25` : 'none',
         position: 'relative',
-      }}
-      onMouseEnter={(e) => {
-        if (!isActive) {
-          e.currentTarget.style.transform = 'translateY(-4px)';
-          e.currentTarget.style.boxShadow = 'var(--shadow-card)';
-        }
-      }}
-      onMouseLeave={(e) => {
-        if (!isActive) {
-          e.currentTarget.style.transform = '';
-          e.currentTarget.style.boxShadow = '';
-        }
+        background: isActive ? 'var(--bg-card-hover)' : 'var(--bg-card)',
+        borderColor: isActive ? station.color + '40' : undefined,
+        boxShadow: isActive ? `0 0 32px ${station.color}25` : undefined,
       }}
     >
-      {/* Cover image */}
-      <div
-        style={{
-          height: size === 'large' ? 200 : 160,
-          overflow: 'hidden',
-          position: 'relative',
-        }}
-      >
-        <img
-          src={station.coverImage}
-          alt={station.name}
-          style={{
-            width: '100%',
-            height: '100%',
-            objectFit: 'cover',
-            transition: 'transform 0.4s',
-          }}
-        />
-        {/* Gradient overlay */}
-        <div
-          style={{
-            position: 'absolute',
-            inset: 0,
-            background: `linear-gradient(to bottom, transparent 40%, ${station.color}30 100%)`,
-          }}
-        />
-
-        {/* Live badge */}
+      <div style={{ height: 160, position: 'relative', background: `linear-gradient(135deg, ${station.color}50, var(--bg-card))` }}>
+        {station.coverImage && (
+          <img
+            src={station.coverImage}
+            alt=""
+            loading="lazy"
+            style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }}
+          />
+        )}
         {station.isLive && (
           <div
             style={{
@@ -75,145 +43,46 @@ export default function StationCard({ station, size = 'default' }: Props) {
               alignItems: 'center',
               gap: 5,
               background: 'rgba(0,0,0,0.7)',
-              backdropFilter: 'blur(8px)',
               padding: '4px 10px',
               borderRadius: 'var(--radius-full)',
               fontSize: 11,
               fontWeight: 700,
               letterSpacing: '0.08em',
-              color: '#fff',
-              border: '1px solid rgba(255,255,255,0.1)',
             }}
           >
-            <span className="live-dot" />
-            EN DIRECT
+            <span className="live-dot" /> EN DIRECT
           </div>
         )}
-
-        {/* Play button overlay */}
         <div
           style={{
             position: 'absolute',
-            inset: 0,
+            right: 12,
+            bottom: 12,
+            width: 44,
+            height: 44,
+            borderRadius: '50%',
+            background: station.color,
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            background: 'rgba(0,0,0,0.3)',
-            opacity: isActive ? 1 : 0,
-            transition: 'opacity 0.2s',
+            color: '#fff',
+            boxShadow: `0 0 24px ${station.color}80`,
           }}
-          className="play-overlay"
         >
-          <div
-            style={{
-              width: 52,
-              height: 52,
-              borderRadius: '50%',
-              background: station.color,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              boxShadow: `0 0 24px ${station.color}80`,
-            }}
-          >
-            {isCurrentlyPlaying ? (
-              <svg viewBox="0 0 24 24" width="22" height="22" fill="#fff">
-                <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z" />
-              </svg>
-            ) : (
-              <svg viewBox="0 0 24 24" width="22" height="22" fill="#fff">
-                <path d="M8 5.14v14l11-7-11-7z" />
-              </svg>
-            )}
-          </div>
+          {playing ? <PauseIcon /> : <PlayIcon />}
         </div>
-
-        {/* Frequency chip */}
-        {station.frequency && (
-          <div
-            style={{
-              position: 'absolute',
-              bottom: 12,
-              right: 12,
-              background: station.color + 'CC',
-              color: '#fff',
-              fontSize: 11,
-              fontWeight: 700,
-              padding: '3px 8px',
-              borderRadius: 6,
-              backdropFilter: 'blur(4px)',
-            }}
-          >
-            {station.frequency}
-          </div>
-        )}
       </div>
 
-      {/* Info */}
       <div style={{ padding: '14px 16px 16px' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
-          <div>
-            <h3
-              style={{
-                fontSize: size === 'large' ? 18 : 15,
-                fontWeight: 700,
-                letterSpacing: '-0.02em',
-                marginBottom: 3,
-              }}
-            >
-              {station.name}
-            </h3>
-            <span
-              style={{
-                fontSize: 11,
-                color: station.color,
-                fontWeight: 600,
-                background: station.color + '20',
-                padding: '2px 8px',
-                borderRadius: 4,
-              }}
-            >
-              {station.genre}
-            </span>
-          </div>
-          <div
-            style={{
-              fontSize: 11,
-              color: 'var(--text-muted)',
-              display: 'flex',
-              alignItems: 'center',
-              gap: 4,
-              flexShrink: 0,
-              marginTop: 2,
-            }}
-          >
-            <span>👥</span>
-            {station.listeners.toLocaleString()}
-          </div>
+        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+          <h3 style={{ fontSize: 15, fontWeight: 700 }}>{station.name}</h3>
+          {station.frequency && <span style={{ fontSize: 12, color: station.color, fontWeight: 700 }}>{station.frequency}</span>}
         </div>
-
-        {station.currentShow && (
-          <div
-            style={{
-              marginTop: 10,
-              paddingTop: 10,
-              borderTop: '1px solid var(--border)',
-              fontSize: 12,
-              color: 'var(--text-secondary)',
-              display: 'flex',
-              alignItems: 'center',
-              gap: 6,
-            }}
-          >
-            {isCurrentlyPlaying && <span className="live-dot" style={{ width: 6, height: 6 }} />}
-            <span>{station.currentShow}</span>
-          </div>
-        )}
+        <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 4 }}>
+          {station.currentShow || station.genre}
+          {station.listeners > 0 && <span style={{ color: 'var(--text-muted)' }}> · 👥 {formatNumber(station.listeners)}</span>}
+        </div>
       </div>
-
-      <style>{`
-        div:hover .play-overlay { opacity: 1 !important; }
-      `}</style>
-    </div>
+    </button>
   );
 }
